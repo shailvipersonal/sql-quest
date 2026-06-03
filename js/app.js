@@ -30,8 +30,10 @@
     $("#datasetSize").value = state.datasetSize;
     try {
       await SQLQuest.db.loadDataset(state.datasetSize, (m) => (loaderMsg.textContent = m));
+      booted = true;
       loader.classList.add("hidden");
-      renderHome();
+      // if the user navigated to a theory tab while loading, keep them there
+      if (current.view !== "interview" && current.view !== "concepts") renderHome();
     } catch (e) {
       loaderMsg.textContent = "Failed to load: " + (e.message || e) +
         " — check your internet connection (the SQL engine downloads once from a CDN).";
@@ -50,14 +52,37 @@
     toast("Dataset switched to " + state.datasetSize);
   });
 
-  $("#brandHome").addEventListener("click", renderHome);
+  $("#brandHome").addEventListener("click", () => goTab("practice"));
 
   // ---------- router-ish ----------
   const current = { view: "home", level: null, qid: null };
+  let booted = false;
+
+  // ---------- top tabs ----------
+  function setActiveTab(tab) {
+    document.querySelectorAll("#tabs .tab-btn").forEach((b) =>
+      b.classList.toggle("active", b.dataset.tab === tab));
+  }
+
+  function goTab(tab) {
+    if (tab === "practice") {
+      setActiveTab("practice");
+      if (booted) renderHome();
+      else { current.view = "home"; loader.classList.remove("hidden"); }
+    } else {
+      loader.classList.add("hidden");
+      const cfg = SQLQuest.theory.tabConfig(tab);
+      renderQA(cfg);
+    }
+  }
+
+  document.querySelectorAll("#tabs .tab-btn").forEach((b) =>
+    b.addEventListener("click", () => goTab(b.dataset.tab)));
 
   // ---------- HOME ----------
   function renderHome() {
     current.view = "home";
+    setActiveTab("practice");
     const levels = SQLQuest.questions.levels;
     const counts = SQLQuest.db.rowCounts();
     const totalRows = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -207,6 +232,80 @@
     });
   }
 
+  // ---------- SCRATCH PLAYGROUND (Try in editor) ----------
+  function openScratch(sql, title, fromTab) {
+    if (!booted) { toast("SQL engine is still loading — try again in a second."); return; }
+    current.view = "scratch";
+    const tab = fromTab || "interview";
+    setActiveTab(tab);
+    const tabName = tab === "concepts" ? "Concepts" : "Interview Q&A";
+
+    view.innerHTML = `
+      <div class="crumbs"><a id="bcBack">← Back to ${tabName}</a> / 🧪 Playground</div>
+      <div class="workspace">
+        <div>
+          <div class="panel prompt-box">
+            <div class="q-title">🧪 Try it yourself</div>
+            <div class="desc">${escapeHtml(title)}</div>
+            <p style="color:var(--muted);font-size:13px;margin:10px 0 0">Edit and run this query against the live <b>${state.datasetSize}</b> dataset. Nothing is graded here — experiment freely, then use the step-by-step viewer to see how it executes.</p>
+          </div>
+          <div class="panel" style="margin-top:16px">
+            <h3>📚 Schema</h3>
+            <div class="schema-list">${schemaHtml()}</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel editor-area">
+            <h3>Your SQL <span style="float:right;font-weight:400;color:var(--muted);font-size:12px">Ctrl+Enter to run</span></h3>
+            <div id="cmHost"></div>
+            <div class="toolbar">
+              <button class="btn" id="runBtn">▶ Run</button>
+              <button class="btn ghost" id="resetBtn">↺ Reset</button>
+              <button class="btn gold" id="vizMine2">🎬 Visualize this query</button>
+            </div>
+            <div id="results"></div>
+          </div>
+
+          <div class="panel viz">
+            <h3>🎬 Step-by-step — watch the query execute</h3>
+            <div class="viz-controls">
+              <button class="btn ghost" id="vizPrev">◀ Prev</button>
+              <button class="btn" id="vizPlay">▶ Play all</button>
+              <button class="btn ghost" id="vizNext">Next ▶</button>
+              <div class="step-dots" id="vizDots"></div>
+            </div>
+            <div class="viz-stage">
+              <div class="viz-narration" id="vizNarration">Press <b>Play all</b> to watch this query build its result one stage at a time.</div>
+              <div class="viz-tables" id="vizTables"></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    $("#bcBack").addEventListener("click", () => goTab(tab));
+
+    cm = SQLQuest.editor.create($("#cmHost"), sql || "");
+    cm._onRun = () => doRun();
+
+    const buildAndShow = () => {
+      const mine = cm.getValue().trim();
+      const fake = Object.assign({}, { solution: mine, steps: null });
+      setupViz(SQLQuest.visualizer.buildSteps(fake), "This query");
+    };
+
+    $("#runBtn").addEventListener("click", () => doRun());
+    $("#resetBtn").addEventListener("click", () => { cm.setValue(sql || ""); $("#results").innerHTML = ""; });
+    $("#vizMine2").addEventListener("click", () => { buildAndShow(); toast("Visualizing this query"); });
+
+    buildAndShow();
+    $("#vizPrev").addEventListener("click", () => stepViz(-1));
+    $("#vizNext").addEventListener("click", () => stepViz(1));
+    $("#vizPlay").addEventListener("click", playViz);
+
+    doRun();
+  }
+
   function doRun(q) {
     const sql = cm.getValue().trim();
     if (!sql) return;
@@ -332,6 +431,100 @@
   function escapeHtml(v) {
     if (v === null || v === undefined) return '<span style="color:var(--muted)">NULL</span>';
     return String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  // ---------- INTERVIEW Q&A / CONCEPTS tabs ----------
+  function renderQA(cfg) {
+    current.view = cfg.key;
+    setActiveTab(cfg.key);
+    const cats = [];
+    cfg.items.forEach((i) => { if (!cats.includes(i.category)) cats.push(i.category); });
+
+    const chips = [`<button class="chip-btn active" data-cat="__all">All (${cfg.items.length})</button>`]
+      .concat(cats.map((c) => {
+        const n = cfg.items.filter((i) => i.category === c).length;
+        return `<button class="chip-btn" data-cat="${escapeHtml(c)}">${escapeHtml(c)} (${n})</button>`;
+      })).join("");
+
+    view.innerHTML = `
+      <section class="hero qa-hero">
+        <h1>${cfg.icon} ${escapeHtml(cfg.name)}</h1>
+        <p>${cfg.blurb}</p>
+      </section>
+      <div class="qa-controls">
+        <input id="qaSearch" class="qa-search" type="search" placeholder="🔍 Search questions, topics, tags…" />
+        <div class="qa-chips" id="qaChips">${chips}</div>
+      </div>
+      <div id="qaCount" class="qa-count"></div>
+      <div id="qaList" class="qa-list"></div>`;
+
+    const listEl = $("#qaList");
+    const countEl = $("#qaCount");
+    const searchEl = $("#qaSearch");
+    let activeCat = "__all";
+
+    const diffClass = (d) => "diff-" + d.toLowerCase().slice(0, 5);
+    const typeClass = (t) => "type-" + t.toLowerCase();
+
+    function matches(it) {
+      if (activeCat !== "__all" && it.category !== activeCat) return false;
+      const q = searchEl.value.trim().toLowerCase();
+      if (!q) return true;
+      const hay = (it.q + " " + it.category + " " + (it.tags || []).join(" ") +
+        " " + it.difficulty + " " + it.type).toLowerCase();
+      return hay.includes(q);
+    }
+
+    function paint() {
+      const items = cfg.items.filter(matches);
+      countEl.textContent = `${items.length} question${items.length === 1 ? "" : "s"}`;
+      if (!items.length) { listEl.innerHTML = `<div class="callout">No questions match your search.</div>`; return; }
+      listEl.innerHTML = items.map((it) => {
+        const tags = (it.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("");
+        return `
+          <div class="qa-item" data-id="${it.id}">
+            <button class="qa-q" type="button">
+              <span class="qa-badges">
+                <span class="qa-badge ${diffClass(it.difficulty)}">${it.difficulty}</span>
+                <span class="qa-badge ${typeClass(it.type)}">${it.type}</span>
+              </span>
+              <span class="qa-text">${escapeHtml(it.q)}</span>
+              <span class="qa-toggle">+</span>
+            </button>
+            <div class="qa-a" hidden>
+              ${it.a}
+              ${it.sql ? `<div class="qa-try-wrap"><button class="btn try-btn" data-try="${it.id}">▶ Try in editor</button></div>` : ""}
+              <div class="qa-tags">${tags}</div>
+            </div>
+          </div>`;
+      }).join("");
+      listEl.querySelectorAll(".try-btn").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const item = cfg.items.find((x) => x.id === btn.dataset.try);
+          if (item) openScratch(item.sql, item.q, cfg.key);
+        });
+      });
+      listEl.querySelectorAll(".qa-q").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = btn.closest(".qa-item");
+          const ans = item.querySelector(".qa-a");
+          const open = !ans.hidden;
+          ans.hidden = open;
+          item.classList.toggle("open", !open);
+          btn.querySelector(".qa-toggle").textContent = open ? "+" : "−";
+        });
+      });
+    }
+
+    $("#qaChips").querySelectorAll(".chip-btn").forEach((b) =>
+      b.addEventListener("click", () => {
+        activeCat = b.dataset.cat;
+        $("#qaChips").querySelectorAll(".chip-btn").forEach((x) => x.classList.toggle("active", x === b));
+        paint();
+      }));
+    searchEl.addEventListener("input", paint);
+    paint();
   }
 
   // ---------- badges & toast ----------
