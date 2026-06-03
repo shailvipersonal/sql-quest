@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Quest — Learn SQL as a Game</title>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top bar -->
+    <header class="topbar">
+      <div class="brand" id="brandHome">
+        <span class="logo">🐉</span>
+        <span class="brand-name">SQL&nbsp;Quest</span>
+      </div>
+      <div class="topbar-right">
+        <div class="stat" title="Experience points">
+          <span class="stat-icon">⚡</span>
+          <span id="xpValue">0</span> XP
+        </div>
+        <div class="stat" title="Current streak">
+          <span class="stat-icon">🔥</span>
+          <span id="streakValue">0</span>
+        </div>
+        <div class="stat badges-stat" title="Badges earned">
+          <span class="stat-icon">🏅</span>
+          <span id="badgeCount">0</span>
+        </div>
+        <div class="dataset-picker">
+          <label for="datasetSize">Dataset</label>
+          <select id="datasetSize">
+            <option value="small">Small (fast)</option>
+            <option value="big">Big (~40K rows)</option>
+            <option value="large">Large (~200K rows)</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <!-- Boot / loading overlay -->
+    <div id="loader" class="loader">
+      <div class="loader-card">
+        <div class="spinner"></div>
+        <h2>Booting the SQL engine…</h2>
+        <p id="loaderMsg">Loading SQLite (WebAssembly) in your browser</p>
+      </div>
+    </div>
+
+    <!-- Main views get injected here -->
+    <main id="view"></main>
+
+    <footer class="footer">
+      <span>Runs 100% in your browser • No data leaves your device • Free &amp; open</span>
+    </footer>
+  </div>
+
+  <!-- Libraries (CDN, loaded by the end user's browser) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js"></script>
+
+  <!-- App (classic scripts so it also works from file://) -->
+  <script src="js/data.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/questions.js"></script>
+  <script src="js/rating.js"></script>
+  <script src="js/visualizer.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
